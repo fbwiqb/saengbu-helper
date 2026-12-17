@@ -14,8 +14,11 @@ function dir() { return logDir; }
 function file() { return logDir ? path.join(logDir, 'problem.log') : null; }
 
 function clip(v) {
-  const s = String(v == null ? '' : v);
-  return s.length > 300 ? s.slice(0, 300) + '…' : s;
+  const s = String(v == null ? '' : v)
+    .replace(/[ᄀ-ᇿ㄰-㆏가-힯]+/g, '(한글)')
+    .replace(/\d{2,}/g, '#')
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '(email)');
+  return s.length > 200 ? s.slice(0, 200) + '…' : s;
 }
 
 function rotate(f) {
