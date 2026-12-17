@@ -9,8 +9,9 @@ const db_ = require('./db');
 
 const RULES = loadRules(path.join(__dirname, '../data/forbidden.json'));
 
-function createApp(db) {
+function createApp(db, opts = {}) {
   const app = express();
+  if (opts.slowRequestMs) app.use('/api', require('./problemlog').slowRequestMiddleware(opts.slowRequestMs));
   app.use('/api', (req, res, next) => {
     const origin = req.headers.origin;
     if (origin && !/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin)) {

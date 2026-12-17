@@ -1,6 +1,8 @@
 const { app, BrowserWindow, shell, ipcMain, session } = require('electron');
 const path = require('path');
 const net = require('net');
+const os = require('os');
+const plog = require('./src/problemlog');
 
 app.commandLine.appendSwitch('disable-features', 'WinrtGeolocationImplementation,WinrtSensorsImplementation');
 
@@ -30,10 +32,43 @@ function startServer(port) {
   process.env.DB_FILE = path.join(app.getPath('userData'), 'saengbu.db');
   const { open } = require('./src/db');
   const { createApp } = require('./src/server');
-  const db = open(process.env.DB_FILE);
-  return new Promise((resolve) => {
-    const server = createApp(db).listen(port, '127.0.0.1', () => resolve(server));
+  let db;
+  try { db = open(process.env.DB_FILE); } catch (e) { plog.write('db-open-error', { message: plog.clip(e && e.message) }); throw e; }
+  plog.write('startup', {
+    version: app.getVersion(),
+    store: process.windowsStore === true,
+    os: `${os.platform()} ${os.release()} ${os.arch()}`,
+    cpus: os.cpus().length,
+    totalMemMB: Math.round(os.totalmem() / 1048576),
+    freeMemMB: Math.round(os.freemem() / 1048576),
+    ...plog.dbStats(db, process.env.DB_FILE),
   });
+  return new Promise((resolve) => {
+    const server = createApp(db, { slowRequestMs: 1000 }).listen(port, '127.0.0.1', () => resolve(server));
+  });
+}
+
+function setupProblemLog() {
+  plog.init(path.join(app.getPath('userData'), 'logs'));
+  process.on('uncaughtException', (e) => plog.write('main-error', { message: plog.clip(e && e.message), stack: plog.clip(e && e.stack) }));
+  process.on('unhandledRejection', (e) => plog.write('main-rejection', { message: plog.clip(e && (e.message || e)) }));
+  app.on('render-process-gone', (_e, _wc, d) => plog.write('screen-gone', { reason: d && d.reason, exitCode: d && d.exitCode }));
+  app.on('child-process-gone', (_e, d) => plog.write('child-gone', { type: d && d.type, reason: d && d.reason, exitCode: d && d.exitCode }));
+  setInterval(() => {
+    try {
+      const kb = app.getAppMetrics().reduce((s, m) => s + ((m.memory && m.memory.workingSetSize) || 0), 0);
+      plog.write('memory', { appMB: Math.round(kb / 1024), freeMemMB: Math.round(os.freemem() / 1048576) });
+    } catch (_e) {}
+  }, 10 * 60 * 1000).unref();
+}
+
+function watchWindow(win) {
+  win.on('unresponsive', () => plog.write('screen-unresponsive', null));
+  win.on('responsive', () => plog.write('screen-responsive', null));
+  win.webContents.on('console-message', (_e, level, message, line, sourceId) => {
+    if (level >= 3) plog.write('screen-error', { message: plog.clip(message), at: `${path.basename(String(sourceId || ''))}:${line}` });
+  });
+  win.webContents.on('did-fail-load', (_e, code, desc) => plog.write('screen-load-fail', { code, desc }));
 }
 
 async function createWindow() {
@@ -47,6 +82,7 @@ async function createWindow() {
     webPreferences: { contextIsolation: true, nodeIntegration: false, preload: path.join(__dirname, 'preload.js') },
   });
   mainWin = win;
+  watchWindow(win);
   let forceClose = false;
   win.on('close', (e) => {
     if (forceClose) return;
@@ -79,6 +115,7 @@ async function createWindow() {
 }
 
 const DOWNLOAD_PAGE = 'https://local-toolbox.vercel.app/saengbu';
+const PRIVACY_PAGE = 'https://local-toolbox.vercel.app/saengbu/privacy';
 const INSTALL_FAIL_LIMIT = 3;
 let attemptCountedThisRun = false;
 
@@ -137,7 +174,7 @@ function setupAutoUpdate() {
       else send('upd:downloaded', { version });
     });
     autoUpdater.on('update-not-available', (info) => send('upd:none', { version: info && info.version }));
-    autoUpdater.on('error', (e) => send('upd:error', { message: String((e && e.message) || e) }));
+    autoUpdater.on('error', (e) => { plog.write('update-error', { message: plog.clip(e && (e.message || e)) }); send('upd:error', { message: String((e && e.message) || e) }); });
     ipcMain.on('upd:restart', () => { relaunchAfterInstall = true; if (mainWin && !mainWin.isDestroyed()) mainWin.close(); });
     ipcMain.on('upd:check', () => { try { autoUpdater.checkForUpdates(); } catch (_e) {} });
     autoUpdater.checkForUpdates();
@@ -145,9 +182,12 @@ function setupAutoUpdate() {
 }
 
 app.whenReady().then(async () => {
+  setupProblemLog();
   session.defaultSession.setPermissionRequestHandler((_wc, perm, cb) => cb(perm !== 'geolocation'));
   session.defaultSession.setPermissionCheckHandler((_wc, perm) => perm !== 'geolocation');
   ipcMain.handle('app:info', () => ({ version: app.getVersion(), store: process.windowsStore === true }));
+  ipcMain.on('app:openPrivacy', () => { shell.openExternal(PRIVACY_PAGE); });
+  ipcMain.on('app:openLogs', () => { if (plog.dir()) shell.openPath(plog.dir()); });
   await createWindow();
   if (!isDev && !process.windowsStore) setupAutoUpdate();
   app.on('activate', () => {

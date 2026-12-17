@@ -1595,6 +1595,12 @@ function checkUpdate() {
 
 function initUpdater() {
   $('#updCheckBtn').onclick = checkUpdate;
+  $('#privacyBtn').onclick = () => {
+    if (window.updater && window.updater.openPrivacy) window.updater.openPrivacy();
+    else window.open('https://local-toolbox.vercel.app/saengbu/privacy', '_blank');
+  };
+  if (!window.updater || !window.updater.openLogs) $('#logCard').hidden = true;
+  else $('#logBtn').onclick = () => window.updater.openLogs();
   if (!window.updater) return;
   $('#updRestart').onclick = () => window.updater.restart();
   $('#updClose').onclick = () => { $('#updBanner').hidden = true; };

@@ -8,6 +8,8 @@ contextBridge.exposeInMainWorld('updater', {
   onError: (cb) => ipcRenderer.on('upd:error', (_e, d) => cb(d)),
   onFailed: (cb) => ipcRenderer.on('upd:failed', (_e, d) => cb(d)),
   info: () => ipcRenderer.invoke('app:info'),
+  openPrivacy: () => ipcRenderer.send('app:openPrivacy'),
+  openLogs: () => ipcRenderer.send('app:openLogs'),
   restart: () => ipcRenderer.send('upd:restart'),
   check: () => ipcRenderer.send('upd:check'),
 });
