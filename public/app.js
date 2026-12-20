@@ -987,6 +987,12 @@ function commitSentence(el) {
   else if (state.hlTerm) { el.innerHTML = markTerm(next, state.hlTerm, state.hlClass || 'hl'); }
 }
 
+function showOverlayView() {
+  $('#body').hidden = true;
+  $('#kwView').hidden = true;
+  $('#sentView').hidden = false;
+}
+
 function showEdit() {
   state.sentMode = false; state.hlMode = false; state.hlTerm = null; state.hlSpacing = false;
   if (state.spellHlIdx != null) { state.spellHlIdx = null; markSpellActive(); }
@@ -1001,7 +1007,7 @@ function toggleSentMode() {
   if (state.sentMode) { showEdit(); return; }
   state.sentMode = true; state.hlMode = false;
   $('#sentToggle').classList.add('sel'); $('#sentToggle').textContent = '전체 보기';
-  $('#body').hidden = true; $('#sentView').hidden = false;
+  showOverlayView();
   renderSentences($('#body').value);
 }
 
@@ -1025,7 +1031,7 @@ function highlightTerm(term, markClass) {
   const text = $('#body').value;
   const html = esc(text).split(esc(term)).join(`<mark class="${mc}">${esc(term)}</mark>`);
   $('#sentView').innerHTML = `<div class="hlview">${html}</div>`;
-  $('#body').hidden = true; $('#sentView').hidden = false;
+  showOverlayView();
   $('#sentToggle').classList.remove('sel'); $('#sentToggle').textContent = '문장별 보기';
   const hv = $('#sentView').querySelector('.hlview');
   if (hv) hv.onclick = () => showEdit();
@@ -1149,7 +1155,7 @@ function highlightSpacing() {
   }
   html += esc(text.slice(last));
   $('#sentView').innerHTML = `<div class="hlview">${html}</div>`;
-  $('#body').hidden = true; $('#sentView').hidden = false;
+  showOverlayView();
   $('#sentToggle').classList.remove('sel'); $('#sentToggle').textContent = '문장별 보기';
   const hv = $('#sentView').querySelector('.hlview');
   if (hv) hv.onclick = () => showEdit();
@@ -1180,7 +1186,7 @@ function showAppliedOverlay(term) {
   const text = $('#body').value;
   const html = esc(text).split(esc(term)).join(`<mark class="hl spell-fixed">${esc(term)}</mark>`);
   $('#sentView').innerHTML = `<div class="hl-head">✓ ‘<b>${esc(term)}</b>’(으)로 반영됨 · 본문을 누르면 편집 화면으로 돌아갑니다</div><div class="hlview">${html}</div>`;
-  $('#body').hidden = true; $('#sentView').hidden = false;
+  showOverlayView();
   $('#sentToggle').classList.remove('sel'); $('#sentToggle').textContent = '문장별 보기';
   const hv = $('#sentView').querySelector('.hlview');
   if (hv) hv.onclick = () => showEdit();
@@ -1191,7 +1197,7 @@ function showOverlayPlain() {
   state.hlMode = true; state.sentMode = false; state.hlTerm = null; state.spellHlIdx = null;
   const text = $('#body').value;
   $('#sentView').innerHTML = `<div class="hl-head">검토 보기 · 본문을 누르면 편집 화면으로 돌아갑니다</div><div class="hlview">${esc(text)}</div>`;
-  $('#body').hidden = true; $('#sentView').hidden = false;
+  showOverlayView();
   $('#sentToggle').classList.remove('sel'); $('#sentToggle').textContent = '문장별 보기';
   const hv = $('#sentView').querySelector('.hlview');
   if (hv) hv.onclick = () => showEdit();
