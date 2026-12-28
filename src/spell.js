@@ -86,11 +86,21 @@ function isStylistic(e) {
   return STYLE_HELP_RE.test((e && e.help) || '');
 }
 
-function parse(html) {
-  const m = html.match(/data\s*=\s*(\[[\s\S]*?\]);/);
+const NO_ERROR_RE = /맞춤법과\s*문법\s*오류를\s*찾지\s*못했습니다/;
+
+function extractData(html) {
+  const m = html.match(/data\s*=\s*\[/);
   if (!m) return null;
-  let data;
-  try { data = JSON.parse(m[1]); } catch { return null; }
+  const start = m.index + m[0].length - 1;
+  for (let end = html.indexOf('];', start); end !== -1; end = html.indexOf('];', end + 1)) {
+    try { return JSON.parse(html.slice(start, end + 1)); } catch { continue; }
+  }
+  return null;
+}
+
+function parse(html) {
+  const data = extractData(html);
+  if (data === null) return !/data\s*=\s*\[/.test(html) && NO_ERROR_RE.test(html) ? [] : null;
   const errors = [];
   for (const block of (Array.isArray(data) ? data : [])) {
     for (const e of (block.errInfo || [])) {
